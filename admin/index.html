@@ -5,11 +5,16 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Admin — 8BiT Softworks</title>
     <meta name="robots" content="noindex">
-    <meta name="theme-color" content="#08080a">
+    <meta name="theme-color" content="#070709">
     <link rel="icon" type="image/svg+xml" href="../favicon.svg">
     <link rel="stylesheet" href="../css/store.css">
   </head>
   <body>
+    <div class="ambient-bg" aria-hidden="true">
+      <span class="orb orb-1"></span>
+      <span class="orb orb-2"></span>
+      <span class="orb orb-3"></span>
+    </div>
     <header class="site-header">
       <a class="brand-lockup" href="../" aria-label="8BiT Softworks home">
         <svg class="brand-mark" viewBox="0 0 64 64" role="img" aria-hidden="true">
@@ -36,90 +41,250 @@
     </header>
     <main class="wrap">
       <section class="page-intro">
-        <p class="eyebrow">Control room</p>
-        <h1 class="page-title">Admin</h1>
-        <p class="page-sub">Edit the store catalog. Changes are committed to <code>apps.json</code> through the GitHub API.</p>
+        <h1 class="page-title">Admin Control Room</h1>
+        <p class="page-sub">Manage app listings, upload icons and UI screenshots directly from your device, and publish to GitHub.</p>
       </section>
 
-      <section id="gate" class="gate">
+      <section id="gate" class="gate glass-panel">
         <h2>Sign in</h2>
-        <p class="muted">The password unhides the editor in this tab. It is not real authentication.</p>
+        <p class="muted">Enter the admin password to unlock the catalog editor for this tab.</p>
         <label for="password">Password</label>
-        <input id="password" type="password" autocomplete="current-password">
-        <p>
-          <button class="btn" id="unlock" type="button">Unlock</button>
-        </p>
-        <p id="gate-status" class="status"></p>
+        <input id="password" type="password" autocomplete="current-password" placeholder="Enter password">
+        <div class="toolbar-actions">
+          <button class="btn" id="unlock" type="button">Unlock editor</button>
+        </div>
+        <p id="gate-status" class="status" role="status" aria-live="polite"></p>
       </section>
 
-      <section id="editor" class="editor hidden">
-        <h2>Listings</h2>
-        <p class="muted">Paste a repo-scoped GitHub token for this tab only. It is not saved anywhere.</p>
-        <label for="token">GitHub token</label>
-        <input id="token" type="password" autocomplete="off">
+      <section id="editor" class="editor glass-panel hidden">
+        <div class="editor-head">
+          <div>
+            <h2>Listings</h2>
+            <p class="muted">Paste a GitHub Personal Access Token (<code>Contents: Read &amp; write</code> or <code>repo</code> scope). Held in memory for this tab only.</p>
+          </div>
+        </div>
+        <div class="token-row">
+          <div class="token-input-wrap">
+            <label for="token">GitHub Personal Access Token</label>
+            <input id="token" type="password" autocomplete="off" placeholder="ghp_... or github_pat_...">
+          </div>
+          <button class="btn ghost" id="sync-remote" type="button">Sync from GitHub</button>
+        </div>
         <div id="apps-form"></div>
         <div class="toolbar-actions">
-          <button class="btn ghost" id="add-app" type="button">Add app</button>
-          <button class="btn" id="save" type="button">Save changes</button>
+          <button class="btn ghost" id="add-app" type="button">+ Add app</button>
+          <button class="btn" id="save" type="button">Save &amp; push to GitHub</button>
         </div>
-        <p id="save-status" class="status"></p>
+        <p id="save-status" class="status" role="status" aria-live="polite"></p>
       </section>
     </main>
     <script type="module">
-      import { loadApps } from '../js/store.js';
-      import { unlockAdmin, saveApps, tokenStorage, emptyApp, loadRemoteApps } from '../js/admin.js';
+      import { loadApps, resolveAssetUrl } from '../js/store.js';
+      import {
+        unlockAdmin,
+        saveApps,
+        uploadRepoFile,
+        tokenStorage,
+        emptyApp,
+        loadRemoteApps,
+        slugify
+      } from '../js/admin.js';
 
+      const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
       const gate = document.getElementById('gate');
       const editor = document.getElementById('editor');
       const appsForm = document.getElementById('apps-form');
       const gateStatus = document.getElementById('gate-status');
       const saveStatus = document.getElementById('save-status');
+      const tokenInput = document.getElementById('token');
+      const passwordInput = document.getElementById('password');
+      const saveBtn = document.getElementById('save');
+
       let apps = [];
       let sha = '';
+      // Per-app pending uploads keyed by app index
+      let pendingUploads = [];
 
-      function field(label, name, value, multiline) {
+      function ensurePendingSlot(index) {
+        if (!pendingUploads[index]) {
+          pendingUploads[index] = { icon: null, screenshots: [] };
+        }
+        return pendingUploads[index];
+      }
+
+      function setStatus(el, text, isError = false, isSuccess = false) {
+        el.textContent = text;
+        el.classList.toggle('error', isError);
+        el.classList.toggle('success', isSuccess);
+      }
+
+      function escapeAttr(value) {
+        return String(value ?? '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      function fileExtension(file) {
+        const nameMatch = String(file.name || '').match(/\.([a-z0-9]+)$/i);
+        if (nameMatch) return nameMatch[1].toLowerCase();
+        const typeMatch = String(file.type || '').match(/image\/([a-z0-9+]+)/i);
+        if (typeMatch) {
+          const ext = typeMatch[1].toLowerCase();
+          return ext === 'jpeg' ? 'jpg' : ext.replace('+xml', '');
+        }
+        return 'png';
+      }
+
+      function readFileAsBase64(file) {
+        return new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => {
+            const dataUrl = String(reader.result || '');
+            const comma = dataUrl.indexOf(',');
+            if (comma === -1) {
+              reject(new Error('Could not read file'));
+              return;
+            }
+            resolve({
+              dataUrl,
+              base64: dataUrl.slice(comma + 1),
+              ext: fileExtension(file),
+              name: file.name
+            });
+          };
+          reader.onerror = () => reject(new Error('Could not read file'));
+          reader.readAsDataURL(file);
+        });
+      }
+
+      function field(label, name, value, multiline, placeholder = '') {
         const id = `${name}-${Math.random().toString(16).slice(2)}`;
         if (multiline) {
-          return `<label for="${id}">${label}</label><textarea id="${id}" data-field="${name}">${value || ''}</textarea>`;
+          return `<label for="${id}">${label}</label><textarea id="${id}" data-field="${name}" placeholder="${escapeAttr(placeholder)}">${escapeAttr(value || '')}</textarea>`;
         }
-        return `<label for="${id}">${label}</label><input id="${id}" data-field="${name}" value="${(value || '').replace(/"/g, '&quot;')}">`;
+        return `<label for="${id}">${label}</label><input id="${id}" data-field="${name}" value="${escapeAttr(value || '')}" placeholder="${escapeAttr(placeholder)}">`;
       }
 
       function renderForms() {
         appsForm.innerHTML = apps
-          .map(
-            (app, index) => `<fieldset class="app-fields" data-index="${index}">
-              <p class="fieldset-title">Listing ${index + 1}</p>
+          .map((app, index) => {
+            const pending = ensurePendingSlot(index);
+            const iconPreview = pending.icon
+              ? pending.icon.dataUrl
+              : app.iconUrl
+                ? resolveAssetUrl(app.iconUrl, '../')
+                : '';
+            const existingShots = Array.isArray(app.screenshots) ? app.screenshots : [];
+
+            const existingShotThumbs = existingShots
+              .map(
+                (src, shotIdx) => `
+                  <div class="upload-thumb">
+                    <img src="${escapeAttr(resolveAssetUrl(src, '../'))}" alt="Screenshot ${shotIdx + 1}">
+                    <button class="thumb-remove" type="button" data-action="remove-shot" data-index="${index}" data-shot-index="${shotIdx}" title="Remove screenshot" aria-label="Remove screenshot">&times;</button>
+                  </div>`
+              )
+              .join('');
+
+            const pendingShotThumbs = pending.screenshots
+              .map(
+                (item, pIdx) => `
+                  <div class="upload-thumb is-pending">
+                    <img src="${item.dataUrl}" alt="New UI screenshot ${pIdx + 1}">
+                    <span class="thumb-badge">New</span>
+                    <button class="thumb-remove" type="button" data-action="remove-pending-shot" data-index="${index}" data-pending-index="${pIdx}" title="Remove pending screenshot" aria-label="Remove pending screenshot">&times;</button>
+                  </div>`
+              )
+              .join('');
+
+            return `<fieldset class="app-fields" data-index="${index}">
+              <div class="fieldset-head">
+                <p class="fieldset-title">Listing ${index + 1}${app.name ? ` — ${escapeAttr(app.name)}` : ''}</p>
+                <button class="btn-link danger" type="button" data-action="remove-app" data-index="${index}">Remove app</button>
+              </div>
               <div class="field-grid">
-                <div class="span-2">${field('Name', 'name', app.name)}</div>
-                <div>${field('Slug', 'slug', app.slug)}</div>
-                <div>${field('Developer', 'developer', app.developer)}</div>
-                <div class="span-2">${field('Blurb', 'blurb', app.blurb)}</div>
-                <div class="span-2">${field('Description', 'description', app.description, true)}</div>
-                <div class="span-2">${field('Icon URL', 'iconUrl', app.iconUrl)}</div>
-                <div class="span-2">${field('APK URL', 'apkUrl', app.apkUrl)}</div>
-                <div>${field('Version', 'version', app.version)}</div>
-                <div>${field('Size', 'size', app.size)}</div>
-                <div>${field('Category', 'category', app.category)}</div>
-                <div>${field('Rating (0-5)', 'rating', app.rating)}</div>
-                <div>${field('Downloads', 'downloads', app.downloads)}</div>
-                <div>${field('Last updated (YYYY-MM-DD)', 'updatedAt', app.updatedAt)}</div>
-                <div class="span-2">${field('Tags (comma separated)', 'tags', (app.tags || []).join(', '))}</div>
-                <div class="span-2">${field('Screenshot URLs (one per line)', 'screenshots', (app.screenshots || []).join('\n'), true)}</div>
+                <div class="span-2">${field('Name', 'name', app.name, false, 'e.g. Open Tube')}</div>
+                <div>${field('Slug (URL folder)', 'slug', app.slug, false, 'e.g. open-tube')}</div>
+                <div>${field('Developer', 'developer', app.developer, false, '8BiT Softworks')}</div>
+                <div class="span-2">${field('Blurb', 'blurb', app.blurb, false, 'Short one-line summary')}</div>
+                <div class="span-2">${field('Description', 'description', app.description, true, 'Full app description')}</div>
+
+                <div class="span-2 upload-block">
+                  <label>App Icon (upload from device)</label>
+                  <div class="upload-icon-row">
+                    <div class="icon-preview-box">
+                      ${
+                        iconPreview
+                          ? `<img src="${escapeAttr(iconPreview)}" alt="Icon preview">`
+                          : '<span class="icon-placeholder">No icon</span>'
+                      }
+                    </div>
+                    <div class="upload-controls">
+                      <label class="upload-btn">
+                        <input type="file" accept="image/*" data-upload="icon" data-index="${index}">
+                        <span>${pending.icon ? 'Change selected icon' : 'Choose icon from device'}</span>
+                      </label>
+                      <p class="upload-hint">${
+                        pending.icon
+                          ? `Ready to push: <code>${escapeAttr(pending.icon.name)}</code>`
+                          : app.iconUrl
+                            ? `Current: <code>${escapeAttr(app.iconUrl)}</code>`
+                            : 'PNG, SVG, or WebP up to 5 MB. Pushed directly to this repo.'
+                      }</p>
+                    </div>
+                  </div>
+                  <details class="manual-url-details">
+                    <summary>Or enter icon URL manually</summary>
+                    ${field('Icon URL (optional)', 'iconUrl', app.iconUrl, false, 'assets/apps/slug/icon.png or https://...')}
+                  </details>
+                </div>
+
+                <div class="span-2 upload-block">
+                  <label>App UI Images / Screenshots (upload from device)</label>
+                  <div class="upload-shots-grid">
+                    ${existingShotThumbs}
+                    ${pendingShotThumbs}
+                    <label class="upload-shot-add">
+                      <input type="file" accept="image/*" multiple data-upload="screenshots" data-index="${index}">
+                      <span class="upload-plus">+</span>
+                      <span>Add UI images</span>
+                    </label>
+                  </div>
+                  <details class="manual-url-details">
+                    <summary>Or edit screenshot URLs manually</summary>
+                    ${field('Screenshot URLs (one per line)', 'screenshots', existingShots.join('\n'), true)}
+                  </details>
+                </div>
+
+                <div class="span-2">${field('APK URL (GitHub Release / raw APK)', 'apkUrl', app.apkUrl, false, 'https://github.com/...')}</div>
+                <div>${field('Version', 'version', app.version, false, '1.0.0')}</div>
+                <div>${field('Size', 'size', app.size, false, '12 MB')}</div>
+                <div>${field('Category', 'category', app.category, false, 'Games, Media, Tools...')}</div>
+                <div>${field('Rating (0-5)', 'rating', app.rating, false, '4.8')}</div>
+                <div>${field('Downloads', 'downloads', app.downloads, false, '10K+')}</div>
+                <div>${field('Last updated (YYYY-MM-DD)', 'updatedAt', app.updatedAt, false, '2026-10-02')}</div>
+                <div class="span-2">${field('Tags (comma separated)', 'tags', (app.tags || []).join(', '), false, 'Open Source, Video, Offline')}</div>
               </div>
               <label class="checkbox-row"><input type="checkbox" data-field="featured" ${app.featured ? 'checked' : ''}> Feature this app on the home page</label>
-            </fieldset>`
-          )
+            </fieldset>`;
+          })
           .join('');
       }
 
       function readForms() {
         return [...appsForm.querySelectorAll('.app-fields')].map((box) => {
-          const get = (name) => box.querySelector(`[data-field="${name}"]`).value.trim();
+          const get = (name) => {
+            const el = box.querySelector(`[data-field="${name}"]`);
+            return el ? el.value.trim() : '';
+          };
           const ratingValue = get('rating');
+          const name = get('name');
+          const rawSlug = get('slug');
           return {
-            slug: get('slug'),
-            name: get('name'),
+            slug: rawSlug || slugify(name),
+            name,
             developer: get('developer'),
             blurb: get('blurb'),
             description: get('description'),
@@ -144,40 +309,213 @@
         });
       }
 
-      document.getElementById('unlock').addEventListener('click', async () => {
-        const result = unlockAdmin(document.getElementById('password').value);
+      // Handle auto-slug while typing Name if slug is empty
+      appsForm.addEventListener('input', (event) => {
+        const target = event.target;
+        if (target.dataset.field === 'name') {
+          const box = target.closest('.app-fields');
+          const slugEl = box?.querySelector('[data-field="slug"]');
+          if (slugEl && !slugEl.dataset.touched) {
+            slugEl.value = slugify(target.value);
+          }
+        } else if (target.dataset.field === 'slug') {
+          target.dataset.touched = '1';
+        }
+      });
+
+      // Handle image file selections
+      appsForm.addEventListener('change', async (event) => {
+        const input = event.target;
+        const uploadType = input.dataset.upload;
+        if (!uploadType) return;
+        const index = Number(input.dataset.index);
+        const files = [...(input.files || [])];
+        if (!files.length) return;
+
+        apps = readForms();
+        const pending = ensurePendingSlot(index);
+
+        for (const file of files) {
+          if (!file.type.startsWith('image/')) {
+            setStatus(saveStatus, `Skipped "${file.name}": only image files are supported.`, true);
+            continue;
+          }
+          if (file.size > MAX_IMAGE_BYTES) {
+            setStatus(saveStatus, `Skipped "${file.name}": file exceeds 5 MB limit.`, true);
+            continue;
+          }
+          const encoded = await readFileAsBase64(file);
+          if (uploadType === 'icon') {
+            pending.icon = encoded;
+          } else if (uploadType === 'screenshots') {
+            pending.screenshots.push(encoded);
+          }
+        }
+        renderForms();
+      });
+
+      // Handle remove buttons
+      appsForm.addEventListener('click', (event) => {
+        const btn = event.target.closest('[data-action]');
+        if (!btn) return;
+        const action = btn.dataset.action;
+        const index = Number(btn.dataset.index);
+        apps = readForms();
+
+        if (action === 'remove-shot') {
+          const shotIdx = Number(btn.dataset.shotIndex);
+          apps[index].screenshots.splice(shotIdx, 1);
+          renderForms();
+        } else if (action === 'remove-pending-shot') {
+          const pIdx = Number(btn.dataset.pendingIndex);
+          ensurePendingSlot(index).screenshots.splice(pIdx, 1);
+          renderForms();
+        } else if (action === 'remove-app') {
+          const label = apps[index]?.name || `Listing ${index + 1}`;
+          if (!window.confirm(`Remove "${label}" from the catalog?`)) return;
+          apps.splice(index, 1);
+          pendingUploads.splice(index, 1);
+          renderForms();
+        }
+      });
+
+      async function handleUnlock() {
+        const result = unlockAdmin(passwordInput.value);
         if (!result.unlocked) {
-          gateStatus.textContent = 'Wrong password';
-          gateStatus.classList.add('error');
+          setStatus(gateStatus, 'Wrong password', true);
           return;
         }
         gate.classList.add('hidden');
         editor.classList.remove('hidden');
         const local = await loadApps(fetch, '../apps.json');
         apps = local.ok ? local.apps : [];
+        pendingUploads = apps.map(() => ({ icon: null, screenshots: [] }));
         const remote = await loadRemoteApps({ token: '' });
         if (remote.ok) {
           apps = remote.apps;
           sha = remote.sha;
+          pendingUploads = apps.map(() => ({ icon: null, screenshots: [] }));
         }
         renderForms();
+      }
+
+      document.getElementById('unlock').addEventListener('click', handleUnlock);
+      passwordInput.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter') handleUnlock();
+      });
+
+      document.getElementById('sync-remote').addEventListener('click', async () => {
+        const token = tokenInput.value.trim();
+        tokenStorage.setToken(token);
+        setStatus(saveStatus, 'Syncing latest catalog from GitHub...');
+        const remote = await loadRemoteApps({ token: tokenStorage.getToken() });
+        if (!remote.ok) {
+          setStatus(saveStatus, 'Could not sync from GitHub. Check your token or connection.', true);
+          return;
+        }
+        apps = remote.apps;
+        sha = remote.sha;
+        pendingUploads = apps.map(() => ({ icon: null, screenshots: [] }));
+        renderForms();
+        setStatus(saveStatus, `Synced ${apps.length} app(s) from GitHub.`, false, true);
       });
 
       document.getElementById('add-app').addEventListener('click', () => {
         apps = readForms();
         apps.push(emptyApp());
+        pendingUploads.push({ icon: null, screenshots: [] });
         renderForms();
       });
 
-      document.getElementById('save').addEventListener('click', async () => {
-        const token = document.getElementById('token').value.trim();
+      saveBtn.addEventListener('click', async () => {
+        const token = tokenInput.value.trim();
         tokenStorage.setToken(token);
         tokenStorage.persistTo(window.localStorage);
+        const activeToken = tokenStorage.getToken();
+
+        if (!activeToken) {
+          setStatus(saveStatus, 'Could not save: Please paste your GitHub Personal Access Token.', true);
+          tokenInput.focus();
+          return;
+        }
+
         apps = readForms();
-        const result = await saveApps({ token: tokenStorage.getToken(), apps, sha });
-        saveStatus.textContent = result.message || (result.ok ? 'Saved' : 'Could not save');
-        saveStatus.classList.toggle('error', !result.ok);
-        if (result.ok && result.sha) sha = result.sha;
+        saveBtn.disabled = true;
+
+        try {
+          // 1. Upload any pending icon and UI images to the repo first
+          for (let i = 0; i < apps.length; i += 1) {
+            const app = apps[i];
+            const pending = ensurePendingSlot(i);
+            const hasPending = Boolean(pending.icon) || pending.screenshots.length > 0;
+            if (!hasPending) continue;
+
+            if (!app.slug) {
+              setStatus(
+                saveStatus,
+                `Could not save: Listing ${i + 1} needs a Name or Slug before uploading images.`,
+                true
+              );
+              return;
+            }
+
+            if (pending.icon) {
+              setStatus(saveStatus, `Uploading icon for ${app.name || app.slug}...`);
+              const iconPath = `assets/apps/${app.slug}/icon.${pending.icon.ext}`;
+              const up = await uploadRepoFile({
+                token: activeToken,
+                path: iconPath,
+                base64Content: pending.icon.base64,
+                message: `Upload icon for ${app.slug}`
+              });
+              if (!up.ok) {
+                setStatus(saveStatus, up.message || 'Could not upload icon', true);
+                return;
+              }
+              app.iconUrl = up.path;
+              pending.icon = null;
+            }
+
+            if (pending.screenshots.length > 0) {
+              const stamp = Date.now();
+              while (pending.screenshots.length > 0) {
+                const shot = pending.screenshots[0];
+                const idx = (app.screenshots?.length || 0) + 1;
+                setStatus(
+                  saveStatus,
+                  `Uploading UI image ${idx} for ${app.name || app.slug}...`
+                );
+                const shotPath = `assets/apps/${app.slug}/ui-${stamp}-${idx}.${shot.ext}`;
+                const up = await uploadRepoFile({
+                  token: activeToken,
+                  path: shotPath,
+                  base64Content: shot.base64,
+                  message: `Upload UI image for ${app.slug}`
+                });
+                if (!up.ok) {
+                  setStatus(saveStatus, up.message || 'Could not upload UI image', true);
+                  return;
+                }
+                if (!Array.isArray(app.screenshots)) app.screenshots = [];
+                app.screenshots.push(up.path);
+                pending.screenshots.shift();
+              }
+            }
+          }
+
+          // 2. Commit updated apps.json
+          setStatus(saveStatus, 'Committing apps.json to GitHub...');
+          const result = await saveApps({ token: activeToken, apps, sha });
+          if (!result.ok) {
+            setStatus(saveStatus, result.message || 'Could not save', true);
+            return;
+          }
+          if (result.sha) sha = result.sha;
+          renderForms();
+          setStatus(saveStatus, 'Saved! Changes and uploaded images pushed to GitHub.', false, true);
+        } finally {
+          saveBtn.disabled = false;
+        }
       });
     </script>
   </body>

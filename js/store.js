@@ -133,14 +133,28 @@ function statsMarkup(app) {
   return parts.length ? `<div class="stats">${parts.join('')}</div>` : '';
 }
 
-function cardMarkup(app) {
+export function resolveAssetUrl(url, prefixOverride) {
+  const clean = String(url || '').trim();
+  if (!clean) return '';
+  if (/^(?:https?:|data:|blob:|\/)/i.test(clean)) return clean;
+  const normalized = clean.replace(/^\.\//, '');
+  if (typeof prefixOverride === 'string') return `${prefixOverride}${normalized}`;
+  if (typeof window === 'undefined') return normalized;
+  const path = window.location.pathname;
+  if (path.includes('/app/')) return `../../${normalized}`;
+  if (path.includes('/admin/')) return `../${normalized}`;
+  return normalized;
+}
+
+function cardMarkup(app, index = 0) {
   const href = `app/${escapeHtml(app.slug)}/`;
+  const iconSrc = resolveAssetUrl(app.iconUrl);
   const tag = app.category
     ? `<span class="tag">${escapeHtml(app.category)}</span>`
     : '';
-  return `<li class="card" data-category="${escapeHtml(app.category || '')}" data-search="${escapeHtml(searchIndex(app))}">
+  return `<li class="card" style="--i:${index}" data-category="${escapeHtml(app.category || '')}" data-search="${escapeHtml(searchIndex(app))}">
         <a class="card-link" href="${href}">
-          <img class="icon" src="${escapeHtml(app.iconUrl)}" alt="${escapeHtml(app.name)} icon" loading="lazy">
+          <img class="icon" src="${escapeHtml(iconSrc)}" alt="${escapeHtml(app.name)} icon" loading="lazy">
           <div class="card-body">
             <div class="card-top">
               <h2>${escapeHtml(app.name)}</h2>
@@ -165,9 +179,10 @@ export function renderCatalog(apps) {
 export function renderFeatured(app) {
   if (!app) return '';
   const href = `app/${escapeHtml(app.slug)}/`;
+  const iconSrc = resolveAssetUrl(app.iconUrl);
   return `
     <section class="featured">
-      <img class="icon" src="${escapeHtml(app.iconUrl)}" alt="${escapeHtml(app.name)} icon">
+      <img class="icon" src="${escapeHtml(iconSrc)}" alt="${escapeHtml(app.name)} icon">
       <div class="featured-body">
         <p class="featured-kicker">Editor's pick</p>
         <h2>${escapeHtml(app.name)}</h2>
@@ -250,16 +265,17 @@ export function renderAppPage(app) {
 
   const gallery = screenshots.length
     ? `<div class="screenshots">${screenshots
-        .map(
-          (src) =>
-            `<button class="screenshot" type="button" data-shot="${escapeHtml(src)}"><img src="${escapeHtml(src)}" alt="${escapeHtml(app.name)} screenshot" loading="lazy"></button>`
-        )
+        .map((src) => {
+          const resolved = resolveAssetUrl(src);
+          return `<button class="screenshot" type="button" data-shot="${escapeHtml(resolved)}"><img src="${escapeHtml(resolved)}" alt="${escapeHtml(app.name)} screenshot" loading="lazy"></button>`;
+        })
         .join('')}</div>`
     : `<div class="gallery-note"><strong>No screenshots yet</strong>Previews for ${escapeHtml(app.name)} are coming soon.</div>`;
 
+  const iconSrc = resolveAssetUrl(app.iconUrl);
   return `
     <header class="app-hero">
-      <img class="icon" src="${escapeHtml(app.iconUrl)}" alt="${escapeHtml(app.name)} icon">
+      <img class="icon" src="${escapeHtml(iconSrc)}" alt="${escapeHtml(app.name)} icon">
       <div>
         <h1>${escapeHtml(app.name)}</h1>
         <p class="developer">by ${escapeHtml(app.developer)}</p>

@@ -11,7 +11,8 @@ import {
   collectCategories,
   filterApps,
   renderFeatured,
-  renderStore
+  renderStore,
+  resolveAssetUrl
 } from '../js/store.js';
 
 const sampleApps = [
@@ -205,5 +206,11 @@ test('renderAppPage shows a placeholder when there are no screenshots', () => {
   const html = renderAppPage({ ...sampleApps[1], screenshots: [] });
   assert.match(html, /gallery-note/);
   assert.doesNotMatch(html, /data-shot/);
+});
+
+test('resolveAssetUrl resolves repo-relative paths with prefix and leaves https URLs intact', () => {
+  assert.equal(resolveAssetUrl('https://example.com/icon.png', '../../'), 'https://example.com/icon.png');
+  assert.equal(resolveAssetUrl('assets/apps/open-tube/icon.png', '../../'), '../../assets/apps/open-tube/icon.png');
+  assert.equal(resolveAssetUrl('./assets/apps/open-tube/ui-1.png', '../'), '../assets/apps/open-tube/ui-1.png');
 });
 

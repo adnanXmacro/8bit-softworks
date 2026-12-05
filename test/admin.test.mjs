@@ -1,6 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { unlockAdmin, saveApps, tokenStorage } from '../js/admin.js';
+import {
+  unlockAdmin,
+  saveApps,
+  uploadRepoFile,
+  tokenStorage,
+  sanitizeToken,
+  slugify
+} from '../js/admin.js';
 
 test('wrong password stays on the gate', () => {
   const result = unlockAdmin('000000');
@@ -111,4 +118,74 @@ test('token storage keeps the token in memory and not in localStorage', () => {
   assert.equal(Object.keys(fakeLocal.store).length, 0);
   tokenStorage.clear();
   assert.equal(tokenStorage.getToken(), '');
+});
+
+test('sanitizeToken trims whitespace and Bearer prefix', () => {
+  assert.equal(sanitizeToken('  Bearer ghp_abc123  \n'), 'ghp_abc123');
+  assert.equal(sanitizeToken('token ghp_xyz'), 'ghp_xyz');
+});
+
+test('slugify converts app names into clean URL slugs', () => {
+  assert.equal(slugify('Open Tube! v2'), 'open-tube-v2');
+});
+
+test('saveApps fetches missing SHA automatically before committing', async () => {
+  const calls = [];
+  const result = await saveApps({
+    token: 'tok_auto_sha',
+    apps: [{ slug: 'quiz-chaos', name: 'Quiz Chaos' }],
+    sha: '',
+    fetchImpl: async (url, options) => {
+      calls.push({ url, method: options?.method || 'GET', options });
+      if ((options?.method || 'GET') === 'GET') {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ sha: 'fetched_sha_123' })
+        };
+      }
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ content: { sha: 'committed_sha_456' } })
+      };
+    }
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.sha, 'committed_sha_456');
+  assert.equal(calls.length, 2);
+  assert.equal(calls[0].method, 'GET');
+  assert.equal(calls[1].method, 'PUT');
+  assert.equal(JSON.parse(calls[1].options.body).sha, 'fetched_sha_123');
+});
+
+test('uploadRepoFile uploads binary image base64 to GitHub Contents API', async () => {
+  const calls = [];
+  const result = await uploadRepoFile({
+    token: 'tok_img',
+    path: 'assets/apps/quiz-chaos/icon.png',
+    base64Content: 'iVBORw0KGgo=',
+    fetchImpl: async (url, options) => {
+      calls.push({ url, method: options?.method || 'GET', options });
+      if ((options?.method || 'GET') === 'GET') {
+        return { ok: false, status: 404 };
+      }
+      return {
+        ok: true,
+        status: 201,
+        json: async () => ({ content: { path: 'assets/apps/quiz-chaos/icon.png', sha: 'imgsha' } })
+      };
+    }
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.path, 'assets/apps/quiz-chaos/icon.png');
+  assert.equal(calls.length, 2);
+  assert.equal(
+    calls[1].url,
+    'https://api.github.com/repos/adnanXmacro/8bit-softworks/contents/assets/apps/quiz-chaos/icon.png'
+  );
+  assert.equal(calls[1].options.method, 'PUT');
+  const body = JSON.parse(calls[1].options.body);
+  assert.equal(body.content, 'iVBORw0KGgo=');
+  assert.equal(body.sha, undefined);
 });
