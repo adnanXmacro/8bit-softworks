@@ -19,7 +19,13 @@
     "downloads": "2.1K+",
     "updatedAt": "2026-09-28",
     "featured": true,
-    "screenshots": []
+    "screenshots": [
+      "assets/apps/quiz-chaos/ui-1796661889505-1.jpg",
+      "assets/apps/quiz-chaos/ui-1796661889505-2.jpg",
+      "assets/apps/quiz-chaos/ui-1796661889505-3.jpg",
+      "assets/apps/quiz-chaos/ui-1796661889505-4.jpg",
+      "assets/apps/quiz-chaos/ui-1796661889505-5.jpg"
+    ]
   },
   {
     "slug": "open-tube",
@@ -27,7 +33,7 @@
     "developer": "8BiT Softworks",
     "blurb": "Watch without the clutter.",
     "description": "Open Tube is an independent YouTube client by 8BiT Softworks. A clean, distraction-free player with no ads in the way. Download the APK from GitHub Releases and install it on Android.",
-    "iconUrl": "assets/apps/open-tube/icon.png",
+    "iconUrl": "assets/apps/open-tube/icon.jpg",
     "apkUrl": "https://github.com/adnanXmacro/Project-Xpark/releases/download/v1.2.2/OpenTube-1.2.2.apk",
     "version": "2.1.17",
     "size": "APK",
@@ -41,6 +47,13 @@
     "downloads": "3.8K+",
     "updatedAt": "2026-10-02",
     "featured": true,
-    "screenshots": []
+    "screenshots": [
+      "assets/apps/open-tube/ui-1796661909118-1.jpg",
+      "assets/apps/open-tube/ui-1796661909118-2.jpg",
+      "assets/apps/open-tube/ui-1796661909118-3.jpg",
+      "assets/apps/open-tube/ui-1796661909118-4.jpg",
+      "assets/apps/open-tube/ui-1796661909118-5.jpg",
+      "assets/apps/open-tube/ui-1796661909118-6.jpg"
+    ]
   }
 ]
