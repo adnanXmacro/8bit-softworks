@@ -1257,7 +1257,8 @@ label {
 }
 
 input,
-textarea {
+textarea,
+select {
   width: 100%;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
@@ -1269,18 +1270,25 @@ textarea {
   transition: border-color 160ms ease, background 160ms ease, box-shadow 160ms ease;
 }
 
+select option {
+  background: #121218;
+  color: var(--text);
+}
+
 textarea {
   resize: vertical;
   min-height: 84px;
 }
 
 input:hover,
-textarea:hover {
+textarea:hover,
+select:hover {
   border-color: var(--border-2);
 }
 
 input:focus,
-textarea:focus {
+textarea:focus,
+select:focus {
   border-color: var(--red-400);
   background: rgba(16, 14, 20, 0.88);
   box-shadow: var(--ring);
@@ -1295,8 +1303,26 @@ textarea:focus {
 }
 
 .token-input-wrap {
-  flex: 1;
+  flex: 2;
   min-width: 240px;
+}
+
+.token-label-wrap {
+  flex: 1;
+  min-width: 160px;
+}
+
+.saved-tokens-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.saved-tokens-select-wrap {
+  flex: 1;
+  min-width: 220px;
 }
 
 .app-fields {
@@ -1612,8 +1638,13 @@ textarea:focus {
 
   input,
   textarea,
+  select,
   .search input {
     font-size: 16px;
+  }
+
+  select {
+    min-height: 44px;
   }
 }
 
@@ -1789,12 +1820,16 @@ textarea:focus {
     border-radius: var(--radius);
   }
 
-  .token-input-wrap {
+  .token-input-wrap,
+  .token-label-wrap,
+  .saved-tokens-select-wrap {
     min-width: 0;
     width: 100%;
+    flex: 1 1 100%;
   }
 
-  .token-row .btn {
+  .token-row .btn,
+  .saved-tokens-row .btn-link {
     width: 100%;
   }
 

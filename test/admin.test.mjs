@@ -5,6 +5,7 @@ import {
   saveApps,
   uploadRepoFile,
   tokenStorage,
+  maskToken,
   sanitizeToken,
   slugify
 } from '../js/admin.js';
@@ -102,7 +103,7 @@ test('save commits apps.json through the GitHub Contents API', async () => {
   assert.match(decoded, /quiz-chaos/);
 });
 
-test('token storage keeps the token in memory and not in localStorage', () => {
+test('token storage persists and restores tokens in localStorage', () => {
   const fakeLocal = {
     store: {},
     setItem(k, v) {
@@ -110,14 +111,37 @@ test('token storage keeps the token in memory and not in localStorage', () => {
     },
     getItem(k) {
       return this.store[k] ?? null;
+    },
+    removeItem(k) {
+      delete this.store[k];
     }
   };
-  tokenStorage.setToken('ghp_mem_only');
+  tokenStorage.setToken('Bearer ghp_saved_token_1234');
   tokenStorage.persistTo(fakeLocal);
-  assert.equal(tokenStorage.getToken(), 'ghp_mem_only');
-  assert.equal(Object.keys(fakeLocal.store).length, 0);
+  assert.equal(tokenStorage.getToken(), 'ghp_saved_token_1234');
+
   tokenStorage.clear();
   assert.equal(tokenStorage.getToken(), '');
+
+  const loaded = tokenStorage.loadFrom(fakeLocal);
+  assert.equal(loaded, 'ghp_saved_token_1234');
+  assert.equal(tokenStorage.getToken(), 'ghp_saved_token_1234');
+
+  const savedList = tokenStorage.saveEntry(fakeLocal, {
+    label: 'Main PAT',
+    token: 'ghp_saved_token_1234'
+  });
+  assert.equal(savedList.length, 1);
+  assert.equal(savedList[0].label, 'Main PAT');
+  assert.equal(savedList[0].masked, 'ghp_••••1234');
+  assert.equal(maskToken('ghp_saved_token_1234'), 'ghp_••••1234');
+
+  const afterRemove = tokenStorage.removeEntry(fakeLocal, savedList[0].id);
+  assert.equal(afterRemove.length, 0);
+
+  tokenStorage.clear();
+  tokenStorage.persistTo(fakeLocal);
+  assert.equal(tokenStorage.loadFrom(fakeLocal), '');
 });
 
 test('sanitizeToken trims whitespace and Bearer prefix', () => {

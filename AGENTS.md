@@ -52,8 +52,9 @@ sitemap.xml, robots.txt, .nojekyll   SEO / Pages plumbing.
   Anything else renders a disabled button. Do not loosen this.
 - The admin password check and the GitHub token are **not real auth**. The password only
   unhides the form in the browser (`ADMIN_PASSWORD` in `js/admin.js` is visible in source).
-  The token is held in memory only for the tab (`tokenStorage`); `persistTo()` is a no-op
-  and must stay a no-op. Never write the token to `localStorage`, `apps.json`, or the repo.
+  `tokenStorage` supports persisting tokens locally in the browser's `localStorage` so
+  admins can save and select tokens on their device. Never write any token to `apps.json`,
+  error messages, or the repo.
 
 ### Rendering helpers (js/store.js)
 - `renderCatalog(apps)` — cards only (used by tests).

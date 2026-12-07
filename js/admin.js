@@ -3,6 +3,33 @@ const DEFAULT_OWNER = 'adnanXmacro';
 const DEFAULT_REPO = '8bit-softworks';
 
 let memoryToken = '';
+const ACTIVE_TOKEN_KEY = '8bit_admin_token';
+const SAVED_TOKENS_KEY = '8bit_admin_tokens';
+
+export function maskToken(token) {
+  const clean = sanitizeToken(token);
+  if (!clean) return '';
+  if (clean.length <= 10) return '••••';
+  return `${clean.slice(0, 4)}••••${clean.slice(-4)}`;
+}
+
+function readSavedList(storage) {
+  if (!storage || typeof storage.getItem !== 'function') return [];
+  try {
+    const raw = storage.getItem(SAVED_TOKENS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((item) => item && typeof item.token === 'string' && item.token);
+  } catch {
+    return [];
+  }
+}
+
+function writeSavedList(storage, list) {
+  if (!storage || typeof storage.setItem !== 'function') return;
+  storage.setItem(SAVED_TOKENS_KEY, JSON.stringify(list));
+}
 
 export const tokenStorage = {
   setToken(token) {
@@ -14,8 +41,46 @@ export const tokenStorage = {
   clear() {
     memoryToken = '';
   },
-  persistTo() {
-    return;
+  persistTo(storage) {
+    if (!storage || typeof storage.setItem !== 'function') return;
+    if (memoryToken) {
+      storage.setItem(ACTIVE_TOKEN_KEY, memoryToken);
+    } else if (typeof storage.removeItem === 'function') {
+      storage.removeItem(ACTIVE_TOKEN_KEY);
+    }
+  },
+  loadFrom(storage) {
+    if (!storage || typeof storage.getItem !== 'function') return '';
+    const stored = sanitizeToken(storage.getItem(ACTIVE_TOKEN_KEY) || '');
+    memoryToken = stored;
+    return stored;
+  },
+  listSaved(storage) {
+    return readSavedList(storage).map((item) => ({
+      ...item,
+      masked: maskToken(item.token)
+    }));
+  },
+  saveEntry(storage, { label = '', token = '' } = {}) {
+    const clean = sanitizeToken(token);
+    if (!clean) return this.listSaved(storage);
+    const list = readSavedList(storage);
+    const masked = maskToken(clean);
+    const finalLabel = String(label || '').trim() || `Token (${masked})`;
+    const existingIdx = list.findIndex((item) => item.token === clean);
+    if (existingIdx >= 0) {
+      list[existingIdx] = { ...list[existingIdx], label: finalLabel };
+    } else {
+      const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+      list.push({ id, label: finalLabel, token: clean });
+    }
+    writeSavedList(storage, list);
+    return this.listSaved(storage);
+  },
+  removeEntry(storage, id) {
+    const list = readSavedList(storage).filter((item) => item.id !== id);
+    writeSavedList(storage, list);
+    return this.listSaved(storage);
   }
 };
 

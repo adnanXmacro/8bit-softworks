@@ -60,7 +60,7 @@
         <div class="editor-head">
           <div>
             <h2>Listings</h2>
-            <p class="muted">Paste a GitHub Personal Access Token (<code>Contents: Read &amp; write</code> or <code>repo</code> scope). Held in memory for this tab only.</p>
+            <p class="muted">Paste a GitHub Personal Access Token (<code>Contents: Read &amp; write</code> or <code>repo</code> scope). Save tokens locally in this browser so you can select them anytime.</p>
           </div>
         </div>
         <div class="token-row">
@@ -68,7 +68,19 @@
             <label for="token">GitHub Personal Access Token</label>
             <input id="token" type="password" autocomplete="off" placeholder="ghp_... or github_pat_...">
           </div>
+          <div class="token-label-wrap">
+            <label for="token-label">Token name (optional)</label>
+            <input id="token-label" type="text" autocomplete="off" placeholder="e.g. Main PAT">
+          </div>
+          <button class="btn ghost" id="save-token" type="button">Save token</button>
           <button class="btn ghost" id="sync-remote" type="button">Sync from GitHub</button>
+        </div>
+        <div id="saved-tokens-row" class="saved-tokens-row hidden">
+          <div class="saved-tokens-select-wrap">
+            <label for="saved-tokens">Saved tokens (this device)</label>
+            <select id="saved-tokens" aria-label="Saved GitHub tokens"></select>
+          </div>
+          <button class="btn-link danger" id="remove-token" type="button">Remove selected</button>
         </div>
         <div id="apps-form"></div>
         <div class="toolbar-actions">
@@ -97,8 +109,30 @@
       const gateStatus = document.getElementById('gate-status');
       const saveStatus = document.getElementById('save-status');
       const tokenInput = document.getElementById('token');
+      const tokenLabelInput = document.getElementById('token-label');
+      const saveTokenBtn = document.getElementById('save-token');
+      const savedTokensRow = document.getElementById('saved-tokens-row');
+      const savedTokensSelect = document.getElementById('saved-tokens');
+      const removeTokenBtn = document.getElementById('remove-token');
       const passwordInput = document.getElementById('password');
       const saveBtn = document.getElementById('save');
+
+      function renderSavedTokens(selectedToken = tokenInput.value.trim()) {
+        const list = tokenStorage.listSaved(window.localStorage);
+        if (list.length === 0) {
+          savedTokensRow.classList.add('hidden');
+          savedTokensSelect.innerHTML = '';
+          return;
+        }
+        savedTokensRow.classList.remove('hidden');
+        const options = ['<option value="">Select a saved token...</option>'].concat(
+          list.map(
+            (item) =>
+              `<option value="${escapeAttr(item.id)}"${item.token === selectedToken ? ' selected' : ''}>${escapeAttr(item.label)} (${escapeAttr(item.masked)})</option>`
+          )
+        );
+        savedTokensSelect.innerHTML = options.join('');
+      }
 
       let apps = [];
       let sha = '';
@@ -387,6 +421,11 @@
         }
         gate.classList.add('hidden');
         editor.classList.remove('hidden');
+        const restored = tokenStorage.loadFrom(window.localStorage);
+        if (restored) {
+          tokenInput.value = restored;
+        }
+        renderSavedTokens(restored);
         const local = await loadApps(fetch, '../apps.json');
         apps = local.ok ? local.apps : [];
         pendingUploads = apps.map(() => ({ icon: null, screenshots: [] }));
@@ -404,9 +443,57 @@
         if (event.key === 'Enter') handleUnlock();
       });
 
+      saveTokenBtn.addEventListener('click', () => {
+        const token = tokenInput.value.trim();
+        if (!token) {
+          setStatus(saveStatus, 'Paste a GitHub token first before saving.', true);
+          tokenInput.focus();
+          return;
+        }
+        tokenStorage.setToken(token);
+        tokenStorage.persistTo(window.localStorage);
+        const active = tokenStorage.getToken();
+        tokenStorage.saveEntry(window.localStorage, {
+          label: tokenLabelInput.value.trim(),
+          token: active
+        });
+        tokenLabelInput.value = '';
+        renderSavedTokens(active);
+        setStatus(saveStatus, 'Token saved locally in this browser.', false, true);
+      });
+
+      savedTokensSelect.addEventListener('change', () => {
+        const id = savedTokensSelect.value;
+        if (!id) return;
+        const entry = tokenStorage.listSaved(window.localStorage).find((item) => item.id === id);
+        if (!entry) return;
+        tokenInput.value = entry.token;
+        tokenStorage.setToken(entry.token);
+        tokenStorage.persistTo(window.localStorage);
+        setStatus(saveStatus, `Selected saved token "${entry.label}".`, false, true);
+      });
+
+      removeTokenBtn.addEventListener('click', () => {
+        const id = savedTokensSelect.value;
+        if (!id) {
+          setStatus(saveStatus, 'Select a saved token to remove.', true);
+          return;
+        }
+        const entry = tokenStorage.listSaved(window.localStorage).find((item) => item.id === id);
+        tokenStorage.removeEntry(window.localStorage, id);
+        if (entry && tokenInput.value.trim() === entry.token) {
+          tokenInput.value = '';
+          tokenStorage.clear();
+          tokenStorage.persistTo(window.localStorage);
+        }
+        renderSavedTokens('');
+        setStatus(saveStatus, 'Saved token removed from this browser.', false, true);
+      });
+
       document.getElementById('sync-remote').addEventListener('click', async () => {
         const token = tokenInput.value.trim();
         tokenStorage.setToken(token);
+        tokenStorage.persistTo(window.localStorage);
         setStatus(saveStatus, 'Syncing latest catalog from GitHub...');
         const remote = await loadRemoteApps({ token: tokenStorage.getToken() });
         if (!remote.ok) {
