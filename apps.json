@@ -4,7 +4,7 @@
     "name": "Quiz Chaos",
     "developer": "8BiT Softworks",
     "blurb": "Trivia that does not sit still.",
-    "description": "Quiz Chaos is a fast trivia game from 8BiT Softworks. Rapid-fire rounds, shifting categories and a score that keeps you honest. Download the APK from GitHub and install it on Android.",
+    "description": "Quiz Chaos is a fast medical and general trivia game for Android from 8BiT Softworks. Rapid-fire medical quiz rounds, shifting categories and a score that keeps you honest. Download the Quiz Chaos APK from GitHub and install it on Android.",
     "iconUrl": "assets/apps/quiz-chaos/icon.jpg",
     "apkUrl": "https://github.com/adnanXmacro/Qq/raw/main/QuizChaos_vanilla.apk",
     "version": "2.1.6",
@@ -13,7 +13,9 @@
     "tags": [
       "Trivia",
       "Casual",
-      "Medical"
+      "Medical",
+      "Medical Quiz",
+      "Quiz Chaos Medical"
     ],
     "rating": 4.6,
     "downloads": "2.1K+",
@@ -32,7 +34,7 @@
     "name": "Open Tube",
     "developer": "8BiT Softworks",
     "blurb": "Watch without the clutter.",
-    "description": "Open Tube is an independent YouTube client by 8BiT Softworks. A clean, distraction-free player with no ads in the way. Download the APK from GitHub Releases and install it on Android.",
+    "description": "Open Tube (also written OpenTube) is an independent YouTube client by 8BiT Softworks. A clean, distraction-free player with no ads in the way. Download the OpenTube APK from GitHub Releases and install it on Android.",
     "iconUrl": "assets/apps/open-tube/icon.jpg",
     "apkUrl": "https://github.com/adnanXmacro/Project-Xpark/releases/download/v1.2.2/OpenTube-1.2.2.apk",
     "version": "2.1.17",
@@ -41,7 +43,8 @@
     "tags": [
       "Video",
       "Open Source",
-      "Player"
+      "Player",
+      "OpenTube"
     ],
     "rating": 4.8,
     "downloads": "3.8K+",
