@@ -213,3 +213,111 @@ test('uploadRepoFile uploads binary image base64 to GitHub Contents API', async 
   assert.equal(body.content, 'iVBORw0KGgo=');
   assert.equal(body.sha, undefined);
 });
+
+import {
+  buildAppPageHtml,
+  ensureAppPage,
+  ensureSitemapEntries,
+  appPagePath
+} from '../js/admin.js';
+
+const sampleApp = {
+  slug: 'openstream',
+  name: 'OpenStream',
+  developer: '8BiT Softworks',
+  blurb: 'Your one stop solution',
+  description: 'Ad free <b>movies</b> & "shows"',
+  iconUrl: 'assets/apps/openstream/icon.jpg',
+  apkUrl: 'https://github.com/x/y/OpenStream.apk',
+  version: '1.6.5',
+  category: 'Media',
+  tags: ['Movies', 'Anime']
+};
+
+test('buildAppPageHtml renders a full detail page shell for the slug', () => {
+  const html = buildAppPageHtml(sampleApp);
+  assert.match(html, /<link rel="canonical" href="https:\/\/adnanxmacro\.github\.io\/8bit-softworks\/app\/openstream\/">/);
+  assert.match(html, /import \{ mountAppPage, slugFromPath \} from '\.\.\/\.\.\/js\/store\.js'/);
+  assert.match(html, /slugFromPath\(location\.pathname\) \|\| "openstream"/);
+  assert.match(html, /<main class="wrap" id="app">/);
+  assert.match(html, /MultimediaApplication/);
+  assert.match(html, /og:image" content="https:\/\/adnanxmacro\.github\.io\/8bit-softworks\/assets\/apps\/openstream\/icon\.jpg"/);
+});
+
+test('buildAppPageHtml escapes user-provided text', () => {
+  const html = buildAppPageHtml({ ...sampleApp, name: 'A"><script>alert(1)</script>', slug: 'a' });
+  assert.equal(html.includes('<script>alert(1)</script>'), false);
+  const ld = [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)];
+  assert.equal(ld.length, 2);
+  ld.forEach((m) => JSON.parse(m[1]));
+});
+
+test('ensureAppPage creates app/<slug>/index.html when missing', async () => {
+  const calls = [];
+  const result = await ensureAppPage({
+    token: 'tok',
+    app: sampleApp,
+    fetchImpl: async (url, options) => {
+      calls.push({ url, method: options?.method || 'GET', options });
+      if (!options?.method) return { ok: false, status: 404 };
+      return { ok: true, status: 201, json: async () => ({ content: {} }) };
+    }
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.created, true);
+  assert.equal(calls.length, 2);
+  assert.ok(calls[1].url.endsWith(`/contents/${appPagePath('openstream')}`));
+  const body = JSON.parse(calls[1].options.body);
+  assert.equal(body.sha, undefined);
+  assert.equal(Buffer.from(body.content, 'base64').toString('utf8'), buildAppPageHtml(sampleApp));
+});
+
+test('ensureAppPage skips the write when the page is already up to date', async () => {
+  const html = buildAppPageHtml(sampleApp);
+  const calls = [];
+  const result = await ensureAppPage({
+    token: 'tok',
+    app: sampleApp,
+    fetchImpl: async (url, options) => {
+      calls.push(options?.method || 'GET');
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ sha: 'abc', content: Buffer.from(html).toString('base64') })
+      };
+    }
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.changed, false);
+  assert.deepEqual(calls, ['GET']);
+});
+
+test('ensureAppPage rejects bad slugs without touching the network', async () => {
+  const result = await ensureAppPage({
+    token: 'tok',
+    app: { ...sampleApp, slug: '../evil' },
+    fetchImpl: async () => {
+      throw new Error('should not fetch');
+    }
+  });
+  assert.equal(result.ok, false);
+});
+
+test('ensureSitemapEntries appends only missing app URLs', async () => {
+  const xml = '<urlset>\n  <url>\n    <loc>https://adnanxmacro.github.io/8bit-softworks/app/a/</loc>\n  </url>\n</urlset>\n';
+  let written = '';
+  const result = await ensureSitemapEntries({
+    token: 'tok',
+    apps: [{ slug: 'a' }, { slug: 'b', updatedAt: '2026-10-02' }],
+    fetchImpl: async (url, options) => {
+      if (options?.method === 'PUT') {
+        written = Buffer.from(JSON.parse(options.body).content, 'base64').toString('utf8');
+        return { ok: true, status: 200, json: async () => ({}) };
+      }
+      return { ok: true, status: 200, json: async () => ({ sha: 's', content: Buffer.from(xml).toString('base64') }) };
+    }
+  });
+  assert.equal(result.changed, true);
+  assert.match(written, /app\/b\//);
+  assert.equal(written.match(/app\/a\//g).length, 1);
+});

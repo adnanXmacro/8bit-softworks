@@ -96,6 +96,8 @@
         unlockAdmin,
         saveApps,
         uploadRepoFile,
+        ensureAppPage,
+        ensureSitemapEntries,
         tokenStorage,
         emptyApp,
         loadRemoteApps,
@@ -271,7 +273,7 @@
                   </div>
                   <details class="manual-url-details">
                     <summary>Or enter icon URL manually</summary>
-                    ${field('Icon URL (optional)', 'iconUrl', app.iconUrl, false, 'app/slug/icon.png or https://...')}
+                    ${field('Icon URL (optional)', 'iconUrl', app.iconUrl, false, 'assets/apps/slug/icon.png or https://...')}
                   </details>
                 </div>
 
@@ -307,6 +309,27 @@
           .join('');
       }
 
+      function normalizeDate(value) {
+        const m = String(value || '').trim().match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+        if (!m) return String(value || '').trim();
+        return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
+      }
+
+      function validateApps(list) {
+        const seen = new Set();
+        for (let i = 0; i < list.length; i += 1) {
+          const a = list[i];
+          const label = a.name || `Listing ${i + 1}`;
+          if (!a.name) return `Listing ${i + 1} needs a Name.`;
+          if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(a.slug)) {
+            return `"${label}": slug must be lowercase letters, numbers and dashes only (e.g. open-tube).`;
+          }
+          if (seen.has(a.slug)) return `"${label}": slug "${a.slug}" is used by another listing.`;
+          seen.add(a.slug);
+        }
+        return '';
+      }
+
       function readForms() {
         return [...appsForm.querySelectorAll('.app-fields')].map((box) => {
           const get = (name) => {
@@ -333,7 +356,7 @@
               .filter(Boolean),
             rating: ratingValue ? Number(ratingValue) : '',
             downloads: get('downloads'),
-            updatedAt: get('updatedAt'),
+            updatedAt: normalizeDate(get('updatedAt')),
             featured: box.querySelector('[data-field="featured"]').checked,
             screenshots: get('screenshots')
               .split('\n')
@@ -527,6 +550,11 @@
         }
 
         apps = readForms();
+        const problem = validateApps(apps);
+        if (problem) {
+          setStatus(saveStatus, `Could not save: ${problem}`, true);
+          return;
+        }
         saveBtn.disabled = true;
 
         try {
@@ -548,7 +576,7 @@
 
             if (pending.icon) {
               setStatus(saveStatus, `Uploading icon for ${app.name || app.slug}...`);
-              const iconPath = `app/${app.slug}/icon.${pending.icon.ext}`;
+              const iconPath = `assets/apps/${app.slug}/icon.${pending.icon.ext}`;
               const up = await uploadRepoFile({
                 token: activeToken,
                 path: iconPath,
@@ -572,7 +600,7 @@
                   saveStatus,
                   `Uploading UI image ${idx} for ${app.name || app.slug}...`
                 );
-                const shotPath = `app/${app.slug}/ui-${stamp}-${idx}.${shot.ext}`;
+                const shotPath = `assets/apps/${app.slug}/ui-${stamp}-${idx}.${shot.ext}`;
                 const up = await uploadRepoFile({
                   token: activeToken,
                   path: shotPath,
@@ -590,7 +618,29 @@
             }
           }
 
-          // 2. Commit updated apps.json
+          // 2. Make sure every app has its own page at app/<slug>/index.html
+          const pageErrors = [];
+          let createdPages = 0;
+          for (const app of apps) {
+            setStatus(saveStatus, `Checking page for ${app.name}...`);
+            const page = await ensureAppPage({ token: activeToken, app });
+            if (!page.ok) {
+              pageErrors.push(page.message);
+            } else if (page.created) {
+              createdPages += 1;
+            }
+          }
+          if (pageErrors.length) {
+            setStatus(saveStatus, pageErrors[0], true);
+            return;
+          }
+          const map = await ensureSitemapEntries({ token: activeToken, apps });
+          if (!map.ok) {
+            // Non-fatal: the pages work without a sitemap entry.
+            console.warn(map.message);
+          }
+
+          // 3. Commit updated apps.json
           setStatus(saveStatus, 'Committing apps.json to GitHub...');
           const result = await saveApps({ token: activeToken, apps, sha });
           if (!result.ok) {
@@ -599,7 +649,14 @@
           }
           if (result.sha) sha = result.sha;
           renderForms();
-          setStatus(saveStatus, 'Saved! Changes and uploaded images pushed to GitHub.', false, true);
+          setStatus(
+            saveStatus,
+            createdPages > 0
+              ? `Saved! ${createdPages} new app page${createdPages > 1 ? 's' : ''} created. GitHub Pages takes ~1 minute to go live.`
+              : 'Saved! Changes pushed to GitHub. GitHub Pages takes ~1 minute to go live.',
+            false,
+            true
+          );
         } finally {
           saveBtn.disabled = false;
         }

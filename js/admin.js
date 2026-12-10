@@ -356,3 +356,301 @@ export function emptyApp() {
     screenshots: []
   };
 }
+
+/* ------------------------------------------------------------------ *
+ * Per-app detail pages
+ *
+ * Every app in apps.json needs a real file at app/<slug>/index.html,
+ * otherwise GitHub Pages answers 404. The admin panel generates that
+ * file on save using buildAppPageHtml(), so adding an app is one step.
+ * ------------------------------------------------------------------ */
+
+export const SITE_URL = 'https://adnanxmacro.github.io/8bit-softworks/';
+
+const SCHEMA_CATEGORY = {
+  games: 'GameApplication',
+  media: 'MultimediaApplication',
+  video: 'MultimediaApplication',
+  music: 'MultimediaApplication',
+  tools: 'UtilitiesApplication',
+  utilities: 'UtilitiesApplication',
+  productivity: 'BusinessApplication',
+  education: 'EducationalApplication',
+  social: 'SocialNetworkingApplication'
+};
+
+function esc(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function jsonLd(value) {
+  // Prevent "</script>" or "<!--" inside data from breaking out of the tag.
+  return JSON.stringify(value, null, 2)
+    .replace(/</g, '\\u003c')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029');
+}
+
+function absoluteUrl(value) {
+  const v = String(value || '').trim();
+  if (!v) return '';
+  if (/^https?:\/\//i.test(v)) return v;
+  return `${SITE_URL}${v.replace(/^\.?\/+/, '')}`;
+}
+
+function clip(text, max) {
+  const t = String(text || '').replace(/\s+/g, ' ').trim();
+  return t.length <= max ? t : `${t.slice(0, max - 1).trimEnd()}…`;
+}
+
+export function appPagePath(slug) {
+  return `app/${slug}/index.html`;
+}
+
+export function buildAppPageHtml(app) {
+  const slug = String(app?.slug || '').trim();
+  const name = String(app?.name || slug || 'App').trim();
+  const developer = String(app?.developer || '8BiT Softworks').trim();
+  const pageUrl = `${SITE_URL}app/${slug}/`;
+  const icon = absoluteUrl(app?.iconUrl);
+  const tags = Array.isArray(app?.tags) ? app.tags.filter(Boolean) : [];
+  const blurb = String(app?.blurb || '').trim();
+  const longText = String(app?.description || blurb || '').trim();
+
+  const title = `${name} APK — ${blurb ? clip(blurb, 60) : 'Android app'} | 8BiT Softworks`;
+  const metaDescription = clip(
+    `Download ${name} for Android by ${developer}. ${longText || blurb} Free APK from GitHub.`,
+    300
+  );
+  const keywords = [name, `${name} APK`, `${name} Android`, ...tags, app?.category, developer]
+    .filter(Boolean)
+    .join(', ');
+  const schemaCategory =
+    SCHEMA_CATEGORY[String(app?.category || '').trim().toLowerCase()] || 'MobileApplication';
+
+  const software = {
+    '@context': 'https://schema.org',
+    '@type': 'SoftwareApplication',
+    name,
+    description: clip(longText || blurb, 300),
+    applicationCategory: schemaCategory,
+    operatingSystem: 'Android',
+    url: pageUrl,
+    author: { '@type': 'Organization', name: developer, url: SITE_URL },
+    offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' }
+  };
+  if (app?.version) software.softwareVersion = String(app.version);
+  if (icon) software.image = icon;
+  if (/^https:\/\//i.test(String(app?.apkUrl || ''))) software.downloadUrl = app.apkUrl;
+  if (tags.length) software.keywords = tags.join(', ');
+
+  const breadcrumb = {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: '8BiT Softworks', item: SITE_URL },
+      { '@type': 'ListItem', position: 2, name, item: pageUrl }
+    ]
+  };
+
+  const downloadLink = /^https:\/\//i.test(String(app?.apkUrl || ''))
+    ? `<p><a href="${esc(app.apkUrl)}" rel="noopener">Download ${esc(name)} APK</a> · <a href="../../">All 8BiT Softworks apps</a></p>`
+    : '<p><a href="../../">All 8BiT Softworks apps</a></p>';
+
+  return `<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <title>${esc(title)}</title>
+    <meta name="description" content="${esc(metaDescription)}">
+    <meta name="theme-color" content="#08080a">
+    <meta name="keywords" content="${esc(keywords)}">
+    <meta name="author" content="${esc(developer)}">
+    <meta name="robots" content="index, follow, max-image-preview:large">
+    <link rel="canonical" href="${esc(pageUrl)}">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="8BiT Softworks">
+    <meta property="og:title" content="${esc(title)}">
+    <meta property="og:description" content="${esc(metaDescription)}">
+    <meta property="og:url" content="${esc(pageUrl)}">${icon ? `\n    <meta property="og:image" content="${esc(icon)}">` : ''}
+    <meta name="twitter:card" content="summary">
+    <script type="application/ld+json">
+${jsonLd(software)}
+    </script>
+    <script type="application/ld+json">
+${jsonLd(breadcrumb)}
+    </script>
+    <link rel="icon" type="image/svg+xml" href="../../favicon.svg">
+    <link rel="stylesheet" href="../../css/store.css">
+  </head>
+  <body>
+    <div class="ambient-bg" aria-hidden="true">
+      <span class="orb orb-1"></span>
+      <span class="orb orb-2"></span>
+      <span class="orb orb-3"></span>
+    </div>
+    <header class="site-header">
+      <a class="brand-lockup" href="../../" aria-label="8BiT Softworks home">
+        <svg class="brand-mark" viewBox="0 0 64 64" role="img" aria-hidden="true">
+          <defs>
+            <linearGradient id="brand" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#ff5566"/>
+              <stop offset="0.5" stop-color="#e11d2a"/>
+              <stop offset="1" stop-color="#a80e1c"/>
+            </linearGradient>
+          </defs>
+          <rect width="64" height="64" rx="15" fill="#0a0a0c"/>
+          <rect x="2" y="2" width="60" height="60" rx="13.5" fill="none" stroke="url(#brand)" stroke-width="2.5"/>
+          <text x="32" y="31" font-family="Arial, sans-serif" font-size="27" font-weight="800" fill="#f4f4f6" text-anchor="middle">8</text>
+          <text x="32" y="55" font-family="Arial, sans-serif" font-size="22" font-weight="800" fill="url(#brand)" text-anchor="middle">B</text>
+          <circle cx="53" cy="11" r="2.5" fill="#ff5566"/>
+        </svg>
+        <span class="brand-text">
+          <span class="brand">8BiT Softworks</span>
+          <span class="brand-sub">Android studio</span>
+        </span>
+      </a>
+      <span class="header-spacer"></span>
+      <a class="header-link" href="../../">Back to store</a>
+    </header>
+    <main class="wrap" id="app">
+      <!-- Static fallback for crawlers / no-JS. Replaced by the live app page once JS loads. -->
+      <h1>${esc(name)} — Android app by ${esc(developer)}</h1>
+      <p>${esc(clip(longText || blurb, 400))}</p>
+      ${downloadLink}
+    </main>
+    <footer class="footer">
+      <nav class="footer-links" aria-label="Footer">
+        <a href="../../about/">About us</a>
+        <a href="../../terms/">Terms of Service</a>
+        <a href="../../privacy/">Privacy Policy</a>
+        <a href="https://mail.google.com/mail/?view=cm&amp;fs=1&amp;to=8bitofficials.care@gmail.com" target="_blank" rel="noopener">Get in touch</a>
+      </nav>
+      <p><strong>8BiT Softworks</strong><span class="dot">•</span>Independent Android apps<span class="dot">•</span>Install from GitHub</p>
+      <p class="footer-copy">&copy; 2026 8BiT Softworks. All rights reserved.</p>
+    </footer>
+    <script type="module">
+      import { mountAppPage, slugFromPath } from '../../js/store.js';
+      mountAppPage(document.getElementById('app'), slugFromPath(location.pathname) || ${JSON.stringify(slug)});
+    </script>
+  </body>
+</html>
+`;
+}
+
+function base64ToUtf8(b64) {
+  const clean = String(b64 || '').replace(/\s/g, '');
+  if (typeof Buffer !== 'undefined') return Buffer.from(clean, 'base64').toString('utf8');
+  const binary = atob(clean);
+  const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
+  return new TextDecoder().decode(bytes);
+}
+
+async function fetchFileText({ owner = DEFAULT_OWNER, repo = DEFAULT_REPO, path, token, fetchImpl = fetch }) {
+  const url = `https://api.github.com/repos/${owner}/${repo}/contents/${path}`;
+  const headers = { Accept: 'application/vnd.github+json', Authorization: `Bearer ${token}` };
+  const response = await fetchImpl(url, { headers });
+  if (!response) return { ok: false, status: 0 };
+  if (response.status === 404) return { ok: true, exists: false, sha: '', text: '' };
+  if (!response.ok) return { ok: false, status: response.status };
+  const data = await response.json();
+  return { ok: true, exists: true, sha: data?.sha || '', text: base64ToUtf8(data?.content || '') };
+}
+
+/**
+ * Create (or refresh) app/<slug>/index.html. Does nothing when the file on
+ * GitHub is already identical, so repeated saves do not spam commits.
+ */
+export async function ensureAppPage({
+  token,
+  app,
+  owner = DEFAULT_OWNER,
+  repo = DEFAULT_REPO,
+  fetchImpl = fetch
+}) {
+  const cleanToken = sanitizeToken(token);
+  if (!cleanToken) return { ok: false, message: 'Could not create page: GitHub token is required.' };
+  const slug = String(app?.slug || '').trim();
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) {
+    return {
+      ok: false,
+      message: `Could not create page: "${slug}" is not a valid slug (use lowercase letters, numbers and dashes).`
+    };
+  }
+  const path = appPagePath(slug);
+  const html = buildAppPageHtml(app);
+  try {
+    const current = await fetchFileText({ owner, repo, path, token: cleanToken, fetchImpl });
+    if (!current.ok) return { ok: false, message: formatError('Could not create page', current.status) };
+    if (current.exists && current.text === html) return { ok: true, path, changed: false };
+    const response = await putRepoContent({
+      owner,
+      repo,
+      path,
+      token: cleanToken,
+      base64Content: utf8ToBase64(html),
+      message: current.exists ? `Update page for ${slug}` : `Create page for ${slug}`,
+      sha: current.sha,
+      fetchImpl
+    });
+    if (!response || !response.ok) {
+      return { ok: false, message: formatError('Could not create page', response?.status) };
+    }
+    return { ok: true, path, changed: true, created: !current.exists };
+  } catch {
+    return { ok: false, message: 'Could not create page: Network error.' };
+  }
+}
+
+/** Add any missing app/<slug>/ URLs to sitemap.xml in a single commit. */
+export async function ensureSitemapEntries({
+  token,
+  apps,
+  owner = DEFAULT_OWNER,
+  repo = DEFAULT_REPO,
+  fetchImpl = fetch
+}) {
+  const cleanToken = sanitizeToken(token);
+  if (!cleanToken) return { ok: false, message: 'Could not update sitemap: GitHub token is required.' };
+  try {
+    const current = await fetchFileText({ owner, repo, path: 'sitemap.xml', token: cleanToken, fetchImpl });
+    if (!current.ok) return { ok: false, message: formatError('Could not update sitemap', current.status) };
+    if (!current.exists) return { ok: true, changed: false };
+    let xml = current.text;
+    let changed = false;
+    for (const app of apps || []) {
+      const slug = String(app?.slug || '').trim();
+      if (!slug) continue;
+      const loc = `${SITE_URL}app/${slug}/`;
+      if (xml.includes(`<loc>${loc}</loc>`)) continue;
+      const lastmod = /^\d{4}-\d{2}-\d{2}$/.test(String(app.updatedAt || ''))
+        ? app.updatedAt
+        : new Date().toISOString().slice(0, 10);
+      const entry = `  <url>\n    <loc>${loc}</loc>\n    <lastmod>${lastmod}</lastmod>\n    <priority>0.8</priority>\n  </url>\n`;
+      xml = xml.replace('</urlset>', `${entry}</urlset>`);
+      changed = true;
+    }
+    if (!changed) return { ok: true, changed: false };
+    const response = await putRepoContent({
+      owner,
+      repo,
+      path: 'sitemap.xml',
+      token: cleanToken,
+      base64Content: utf8ToBase64(xml),
+      message: 'Add app pages to sitemap',
+      sha: current.sha,
+      fetchImpl
+    });
+    if (!response || !response.ok) {
+      return { ok: false, message: formatError('Could not update sitemap', response?.status) };
+    }
+    return { ok: true, changed: true };
+  } catch {
+    return { ok: false, message: 'Could not update sitemap: Network error.' };
+  }
+}
