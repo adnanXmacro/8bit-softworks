@@ -65,7 +65,7 @@
     "developer": "8BiT Softworks",
     "blurb": "Your one stop solution for every movie nights",
     "description": "How it's different from Movie box and all? Well, firstly, it's completely ad free, no restrictions on source (infact you can watch from your own source) and what not? Find out yourself !",
-    "iconUrl": "assets/apps/openstream/icon.jpg",
+    "iconUrl": "app/openstream/icon.jpg",
     "apkUrl": "https://github.com/adnanXmacro/Download-OpenStream-/releases/download/v1.6.5/OpenStream.apk",
     "version": "v1.6.5",
     "size": "38 Mb",
@@ -81,11 +81,11 @@
     "updatedAt": "2026-10-2",
     "featured": true,
     "screenshots": [
-      "assets/apps/openstream/ui-1796925460367-1.jpg",
-      "assets/apps/openstream/ui-1796925460367-2.jpg",
-      "assets/apps/openstream/ui-1796925460367-3.jpg",
-      "assets/apps/openstream/ui-1796925460367-4.jpg",
-      "assets/apps/openstream/ui-1796925460367-5.jpg"
+      "app/openstream/ui-1796925460367-1.jpg",
+      "app/openstream/ui-1796925460367-2.jpg",
+      "app/openstream/ui-1796925460367-3.jpg",
+      "app/openstream/ui-1796925460367-4.jpg",
+      "app/openstream/ui-1796925460367-5.jpg"
     ]
   }
 ]

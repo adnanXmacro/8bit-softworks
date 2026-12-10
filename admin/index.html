@@ -271,7 +271,7 @@
                   </div>
                   <details class="manual-url-details">
                     <summary>Or enter icon URL manually</summary>
-                    ${field('Icon URL (optional)', 'iconUrl', app.iconUrl, false, 'assets/apps/slug/icon.png or https://...')}
+                    ${field('Icon URL (optional)', 'iconUrl', app.iconUrl, false, 'app/slug/icon.png or https://...')}
                   </details>
                 </div>
 
@@ -548,7 +548,7 @@
 
             if (pending.icon) {
               setStatus(saveStatus, `Uploading icon for ${app.name || app.slug}...`);
-              const iconPath = `assets/apps/${app.slug}/icon.${pending.icon.ext}`;
+              const iconPath = `app/${app.slug}/icon.${pending.icon.ext}`;
               const up = await uploadRepoFile({
                 token: activeToken,
                 path: iconPath,
@@ -572,7 +572,7 @@
                   saveStatus,
                   `Uploading UI image ${idx} for ${app.name || app.slug}...`
                 );
-                const shotPath = `assets/apps/${app.slug}/ui-${stamp}-${idx}.${shot.ext}`;
+                const shotPath = `app/${app.slug}/ui-${stamp}-${idx}.${shot.ext}`;
                 const up = await uploadRepoFile({
                   token: activeToken,
                   path: shotPath,

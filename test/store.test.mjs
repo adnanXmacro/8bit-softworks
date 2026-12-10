@@ -136,16 +136,19 @@ test('renderAppPage includes four sideload steps by default', () => {
   assert.ok(steps.length >= 4);
 });
 
-test('seed apps.json lists Quiz Chaos and Open Tube with GitHub APK URLs', () => {
+test('seed apps.json lists Quiz Chaos, Open Tube and OpenStream with GitHub APK URLs', () => {
   const root = join(dirname(fileURLToPath(import.meta.url)), '..');
   const apps = JSON.parse(readFileSync(join(root, 'apps.json'), 'utf8'));
-  assert.equal(apps.length, 2);
+  assert.equal(apps.length, 3);
   const qc = apps.find((a) => a.slug === 'quiz-chaos');
   const ot = apps.find((a) => a.slug === 'open-tube');
+  const os = apps.find((a) => a.slug === 'openstream');
   assert.equal(qc.apkUrl, 'https://github.com/adnanXmacro/Qq/raw/main/QuizChaos_vanilla.apk');
   assert.equal(ot.apkUrl, 'https://github.com/adnanXmacro/Project-Xpark/releases/download/v1.2.2/OpenTube-1.2.2.apk');
+  assert.equal(os.apkUrl, 'https://github.com/adnanXmacro/Download-OpenStream-/releases/download/v1.6.5/OpenStream.apk');
   assert.equal(qc.developer, '8BiT Softworks');
   assert.equal(ot.developer, '8BiT Softworks');
+  assert.equal(os.developer, '8BiT Softworks');
 });
 
 test('seed apps.json exposes the extended catalog fields', () => {
