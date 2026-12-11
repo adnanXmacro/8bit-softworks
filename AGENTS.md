@@ -17,7 +17,10 @@ and no package manager — the files in this folder are served as-is.
 ```
 index.html            Home page. Mounts the catalog into [data-store].
 404.html              Not-found page with big gradient "404".
-favicon.svg           Site icon (red/black 8B monogram).
+favicon.ico, icon-*.png, apple-touch-icon.png   Site icons (8BIT wordmark on black). Regenerate all together.
+assets/brand/logo.png  Full 8BIT SOFTWORKS wordmark.
+user-site/             Files for the SEPARATE repo adnanxmacro.github.io (root site). Google takes the
+                       search-result icon + site name from that root, not from this repo.
 apps.json             THE datastore. Only source of app listings.
 css/store.css         Entire design system (tokens + all components).
 js/store.js           Catalog rendering + public-site interactivity (ES modules).
