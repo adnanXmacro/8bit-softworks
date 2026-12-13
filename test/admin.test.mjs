@@ -321,3 +321,57 @@ test('ensureSitemapEntries appends only missing app URLs', async () => {
   assert.match(written, /app\/b\//);
   assert.equal(written.match(/app\/a\//g).length, 1);
 });
+
+import { applyHomeSeo, renderHomeSeo, ensureHomePage } from '../js/admin.js';
+import { readFileSync } from 'node:fs';
+
+const homeApps = [
+  { slug: 'quiz-chaos', name: 'Quiz Chaos', blurb: 'Trivia.', tags: ['Medical'] },
+  { slug: 'openstream', name: 'OpenStream', blurb: 'Movies & <shows>', tags: [] }
+];
+
+test('renderHomeSeo mentions every app and escapes text', () => {
+  const seo = renderHomeSeo(homeApps);
+  assert.match(seo.meta, /Download Quiz Chaos and OpenStream as free APKs/);
+  assert.match(seo.static, /app\/openstream\//);
+  assert.equal(seo.static.includes('<shows>'), false);
+  assert.match(seo.itemList, /"position": 2/);
+});
+
+test('applyHomeSeo is idempotent, keeps the title, and needs markers', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const once = applyHomeSeo(html, homeApps);
+  assert.ok(once);
+  assert.equal(applyHomeSeo(once, homeApps), once);
+  assert.equal(once.match(/<title>[^<]*<\/title>/)[0], html.match(/<title>[^<]*<\/title>/)[0]);
+  assert.equal(applyHomeSeo('<html></html>', homeApps), null);
+});
+
+test('ensureHomePage writes only when the generated page differs', async () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const current = applyHomeSeo(html, homeApps);
+  const methods = [];
+  const same = await ensureHomePage({
+    token: 'tok',
+    apps: homeApps,
+    fetchImpl: async (u, o) => {
+      methods.push(o?.method || 'GET');
+      return { ok: true, status: 200, json: async () => ({ sha: 's', content: Buffer.from(current).toString('base64') }) };
+    }
+  });
+  assert.equal(same.changed, false);
+  assert.deepEqual(methods, ['GET']);
+
+  methods.length = 0;
+  const changed = await ensureHomePage({
+    token: 'tok',
+    apps: [...homeApps, { slug: 'new-app', name: 'New App' }],
+    fetchImpl: async (u, o) => {
+      methods.push(o?.method || 'GET');
+      if (o?.method === 'PUT') return { ok: true, status: 200, json: async () => ({}) };
+      return { ok: true, status: 200, json: async () => ({ sha: 's', content: Buffer.from(current).toString('base64') }) };
+    }
+  });
+  assert.equal(changed.changed, true);
+  assert.deepEqual(methods, ['GET', 'PUT']);
+});

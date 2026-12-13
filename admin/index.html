@@ -101,6 +101,7 @@
         uploadRepoFile,
         ensureAppPage,
         ensureSitemapEntries,
+        ensureHomePage,
         tokenStorage,
         emptyApp,
         loadRemoteApps,
@@ -637,6 +638,9 @@
             setStatus(saveStatus, pageErrors[0], true);
             return;
           }
+          setStatus(saveStatus, 'Updating home page...');
+          const home = await ensureHomePage({ token: activeToken, apps });
+          if (!home.ok) console.warn(home.message);
           const map = await ensureSitemapEntries({ token: activeToken, apps });
           if (!map.ok) {
             // Non-fatal: the pages work without a sitemap entry.

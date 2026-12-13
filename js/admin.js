@@ -657,3 +657,124 @@ export async function ensureSitemapEntries({
     return { ok: false, message: 'Could not update sitemap: Network error.' };
   }
 }
+
+/* ------------------------------------------------------------------ *
+ * Home page SEO (index.html)
+ *
+ * The catalog is drawn by JavaScript, but search engines also read the
+ * static HTML. These regions of index.html are regenerated from apps.json
+ * on every admin save so that new apps are always mentioned there:
+ *   <!-- apps-meta:start -->     description, keywords, og/twitter text
+ *   <!-- apps-itemlist:start --> JSON-LD ItemList of app pages
+ *   <!-- apps-static:start -->   crawler/no-JS list of apps
+ * The <title>, canonical URL and everything else are never touched.
+ * ------------------------------------------------------------------ */
+
+function joinNames(names) {
+  if (names.length <= 1) return names.join('');
+  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+}
+
+export function renderHomeSeo(apps) {
+  const list = (apps || []).filter((a) => a && a.slug && a.name);
+  const names = list.map((a) => a.name);
+  const description =
+    `8BiT Softworks is an independent Android studio. Download ${joinNames(names)} ` +
+    'as free APKs straight from GitHub. No Play Store account required.';
+  const shortDescription = `Download ${joinNames(names)} from GitHub. No Play Store account required.`;
+  const keywords = [
+    '8BiT Softworks',
+    '8bit softworks apps',
+    'Android APK download',
+    ...list.flatMap((a) => [a.name, `${a.name} APK`, ...(Array.isArray(a.tags) ? a.tags : [])]),
+    'independent Android developer'
+  ];
+  const uniqueKeywords = [...new Set(keywords.filter(Boolean))].join(', ');
+
+  const meta = [
+    `<meta name="description" content="${esc(clip(description, 300))}">`,
+    `<meta property="og:description" content="${esc(clip(shortDescription, 200))}">`,
+    `<meta name="twitter:description" content="${esc(clip(shortDescription, 200))}">`,
+    `<meta name="keywords" content="${esc(uniqueKeywords)}">`
+  ]
+    .map((l) => `    ${l}`)
+    .join('\n');
+
+  const itemList = {
+    '@context': 'https://schema.org',
+    '@type': 'ItemList',
+    name: '8BiT Softworks Android apps',
+    itemListElement: list.map((a, i) => ({
+      '@type': 'ListItem',
+      position: i + 1,
+      url: `${SITE_URL}app/${a.slug}/`,
+      name: a.name
+    }))
+  };
+  const itemListHtml = `    <script type="application/ld+json">\n${jsonLd(itemList)}\n    </script>`;
+
+  const staticHtml =
+    '        <ul class="static-apps">\n' +
+    list
+      .map((a) => {
+        const text = clip([a.blurb, a.description].filter(Boolean).join(' '), 220);
+        return `          <li><a href="app/${esc(a.slug)}/"><strong>${esc(a.name)}</strong></a> — ${esc(text)}</li>`;
+      })
+      .join('\n') +
+    '\n        </ul>';
+
+  return { meta, itemList: itemListHtml, static: staticHtml };
+}
+
+/** Returns the new HTML, or null when the marker regions are missing. */
+export function applyHomeSeo(html, apps) {
+  const seo = renderHomeSeo(apps);
+  let out = String(html);
+  for (const [region, body] of [
+    ['apps-meta', seo.meta],
+    ['apps-itemlist', seo.itemList],
+    ['apps-static', seo.static]
+  ]) {
+    const re = new RegExp(`(<!-- ${region}:start -->)[\\s\\S]*?(\\n[ \\t]*<!-- ${region}:end -->)`);
+    if (!re.test(out)) return null;
+    out = out.replace(re, (_, a, b) => `${a}\n${body}${b}`);
+  }
+  return out;
+}
+
+export async function ensureHomePage({
+  token,
+  apps,
+  owner = DEFAULT_OWNER,
+  repo = DEFAULT_REPO,
+  fetchImpl = fetch
+}) {
+  const cleanToken = sanitizeToken(token);
+  if (!cleanToken) return { ok: false, message: 'Could not update home page: GitHub token is required.' };
+  try {
+    const current = await fetchFileText({ owner, repo, path: 'index.html', token: cleanToken, fetchImpl });
+    if (!current.ok) return { ok: false, message: formatError('Could not update home page', current.status) };
+    if (!current.exists) return { ok: true, changed: false };
+    const next = applyHomeSeo(current.text, apps);
+    if (next === null) {
+      return { ok: false, message: 'Could not update home page: marker comments missing in index.html.' };
+    }
+    if (next === current.text) return { ok: true, changed: false };
+    const response = await putRepoContent({
+      owner,
+      repo,
+      path: 'index.html',
+      token: cleanToken,
+      base64Content: utf8ToBase64(next),
+      message: 'Update home page app list',
+      sha: current.sha,
+      fetchImpl
+    });
+    if (!response || !response.ok) {
+      return { ok: false, message: formatError('Could not update home page', response?.status) };
+    }
+    return { ok: true, changed: true };
+  } catch {
+    return { ok: false, message: 'Could not update home page: Network error.' };
+  }
+}

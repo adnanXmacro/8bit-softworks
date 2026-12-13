@@ -126,7 +126,7 @@ No dependencies. Run with Node's built-in runner:
 node --test test/store.test.mjs test/admin.test.mjs
 ```
 
-All 37 tests must pass before committing. The suite asserts, among other things:
+All 40 tests must pass before committing. The suite asserts, among other things:
 - the exact install URLs in `apps.json`,
 - that Install is disabled when `apkUrl` is empty,
 - that the default 4 install steps render,
@@ -149,3 +149,8 @@ python3 -m http.server 8000
 ```
 
 Then open `http://localhost:8000/`.
+
+## Home page SEO is auto-generated
+The admin panel rewrites three regions of `index.html` on every save, between the marker comments
+`apps-meta`, `apps-itemlist` and `apps-static` (`applyHomeSeo` in `js/admin.js`). **Never delete
+those comments.** The `<title>` and canonical URL are never changed (keeps search ranking stable).
