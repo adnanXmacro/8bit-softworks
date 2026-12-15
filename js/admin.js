@@ -541,6 +541,7 @@ ${jsonLd(breadcrumb)}
       import { mountAppPage, slugFromPath } from '../../js/store.js';
       mountAppPage(document.getElementById('app'), slugFromPath(location.pathname) || ${JSON.stringify(slug)});
     </script>
+    <!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "962bea61ab704492a7584c4f9437510a"}'></script><!-- End Cloudflare Web Analytics -->
   </body>
 </html>
 `;

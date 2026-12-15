@@ -236,6 +236,7 @@ const sampleApp = {
 
 test('buildAppPageHtml renders a full detail page shell for the slug', () => {
   const html = buildAppPageHtml(sampleApp);
+  assert.match(html, /static\.cloudflareinsights\.com\/beacon\.min\.js/);
   assert.match(html, /<link rel="canonical" href="https:\/\/adnanxmacro\.github\.io\/8bit-softworks\/app\/openstream\/">/);
   assert.match(html, /import \{ mountAppPage, slugFromPath \} from '\.\.\/\.\.\/js\/store\.js'/);
   assert.match(html, /slugFromPath\(location\.pathname\) \|\| "openstream"/);
