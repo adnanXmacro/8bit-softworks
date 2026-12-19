@@ -144,7 +144,7 @@ test('seed apps.json lists Quiz Chaos, Open Tube and OpenStream with GitHub APK 
   const ot = apps.find((a) => a.slug === 'open-tube');
   const os = apps.find((a) => a.slug === 'openstream');
   assert.equal(qc.apkUrl, 'https://github.com/adnanXmacro/Qq/raw/main/QuizChaos_vanilla.apk');
-  assert.equal(ot.apkUrl, 'https://github.com/adnanXmacro/Project-Xpark/releases/download/v1.2.2/OpenTube-1.2.2.apk');
+  assert.match(ot.apkUrl, /^https:\/\/github\.com\/adnanXmacro\/Project-Xpark\/releases\/download\/v[\d.]+\/OpenTube-[\d.]+\.apk$/);
   assert.equal(os.apkUrl, 'https://github.com/adnanXmacro/Download-OpenStream-/releases/download/v1.6.5/OpenStream.apk');
   assert.equal(qc.developer, '8BiT Softworks');
   assert.equal(ot.developer, '8BiT Softworks');

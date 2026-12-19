@@ -233,7 +233,7 @@ export function renderStore(apps) {
     <p class="empty hidden" id="empty-state"><strong>No matches</strong>Try a different search or category.</p>`;
 }
 
-export function renderAppPage(app) {
+export function renderAppPage(app, allApps = []) {
   if (!app) {
     return '<p class="empty">App not found. <a href="../../">Back to the store</a></p>';
   }
@@ -247,21 +247,25 @@ export function renderAppPage(app) {
     : DEFAULT_INSTALL_STEPS;
   const screenshots = Array.isArray(app.screenshots) ? app.screenshots : [];
   const tags = Array.isArray(app.tags) ? app.tags : [];
+  const iconSrc = resolveAssetUrl(app.iconUrl);
 
   const tagPills = [
     app.category ? `<span class="tag">${escapeHtml(app.category)}</span>` : '',
     ...tags.map((t) => `<span class="tag">${escapeHtml(t)}</span>`)
   ].join('');
 
-  const statPills = [
-    `<span class="pill">Version <strong>${escapeHtml(app.version)}</strong></span>`,
-    app.size ? `<span class="pill">${ICONS.layers}${escapeHtml(app.size)}</span>` : '',
-    app.rating ? `<span class="pill rating">${ICONS.star}<strong>${escapeHtml(app.rating)}</strong></span>` : '',
-    app.downloads ? `<span class="pill">${ICONS.download}<strong>${escapeHtml(app.downloads)}</strong></span>` : '',
-    formatDate(app.updatedAt)
-      ? `<span class="pill">${ICONS.calendar}Updated <strong>${escapeHtml(formatDate(app.updatedAt))}</strong></span>`
-      : ''
-  ].join('');
+  const updated = formatDate(app.updatedAt);
+  const facts = [
+    ['Version', escapeHtml(app.version)],
+    app.size ? ['Size', escapeHtml(app.size)] : null,
+    updated ? ['Updated', escapeHtml(updated)] : null,
+    app.downloads ? ['Downloads', escapeHtml(app.downloads)] : null,
+    app.rating ? ['Rating', `<span class="stat rating">${ICONS.star}${escapeHtml(app.rating)}</span>`] : null,
+    ['Developer', escapeHtml(app.developer)]
+  ]
+    .filter(Boolean)
+    .map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`)
+    .join('');
 
   const gallery = screenshots.length
     ? `<div class="screenshots">${screenshots
@@ -272,32 +276,57 @@ export function renderAppPage(app) {
         .join('')}</div>`
     : `<div class="gallery-note"><strong>No screenshots yet</strong>Previews for ${escapeHtml(app.name)} are coming soon.</div>`;
 
-  const iconSrc = resolveAssetUrl(app.iconUrl);
+  const others = (Array.isArray(allApps) ? allApps : []).filter((a) => a && a.slug !== app.slug);
+  const more = others.length
+    ? `<section class="more-apps">
+      <h2>More from ${escapeHtml(app.developer)}</h2>
+      <ul class="catalog">${others.map((a, i) => cardMarkup(a, i).replace(/href="app\//g, 'href="../')).join('')}</ul>
+    </section>`
+    : '';
+
   return `
-    <header class="app-hero">
-      <img class="icon" src="${escapeHtml(iconSrc)}" alt="${escapeHtml(app.name)} icon">
-      <div>
-        <h1>${escapeHtml(app.name)}</h1>
-        <p class="developer">by ${escapeHtml(app.developer)}</p>
-        <div class="app-tags">${tagPills}</div>
-        <div class="app-stats">${statPills}</div>
+    <nav class="crumbs" aria-label="Breadcrumb">
+      <a href="../../">Store</a><span aria-hidden="true">/</span>
+      <a href="../../#apps">Apps</a><span aria-hidden="true">/</span>
+      <span aria-current="page">${escapeHtml(app.name)}</span>
+    </nav>
+    <div class="app-layout">
+      <div class="app-main">
+        <header class="app-hero">
+          <img class="icon" src="${escapeHtml(iconSrc)}" alt="${escapeHtml(app.name)} icon">
+          <div>
+            <h1>${escapeHtml(app.name)}</h1>
+            <p class="developer">by ${escapeHtml(app.developer)}</p>
+            <div class="app-tags">${tagPills}</div>
+          </div>
+        </header>
+        <section class="section">
+          <h2>Screenshots</h2>
+          ${gallery}
+        </section>
+        <section class="section description">
+          <h2>About this app</h2>
+          <p>${escapeHtml(app.description)}</p>
+        </section>
+        <section class="section sideload" id="how-to-install">
+          <h2>How to install</h2>
+          <ol>
+            ${steps.map((step) => `<li>${escapeHtml(step)}</li>`).join('')}
+          </ol>
+        </section>
       </div>
+      <aside class="app-side" aria-label="Install ${escapeHtml(app.name)}">
+        ${installButton}
+        <p class="side-note">Downloads the APK from GitHub. <a href="#how-to-install">How to install</a></p>
+        <dl class="side-list">${facts}</dl>
+      </aside>
+    </div>
+    ${more}
+    <div class="install-bar">
+      <img class="icon" src="${escapeHtml(iconSrc)}" alt="">
+      <strong>${escapeHtml(app.name)}</strong>
       ${installButton}
-    </header>
-    <section class="section">
-      <h2>Screenshots</h2>
-      ${gallery}
-    </section>
-    <section class="section description">
-      <h2>About this app</h2>
-      <p>${escapeHtml(app.description)}</p>
-    </section>
-    <section class="section sideload">
-      <h2>How to install</h2>
-      <ol>
-        ${steps.map((step) => `<li>${escapeHtml(step)}</li>`).join('')}
-      </ol>
-    </section>
+    </div>
   `;
 }
 
@@ -420,7 +449,8 @@ export async function mountAppPage(root, slug, fetchImpl = fetch) {
     root.innerHTML = '<p class="empty">App not found. <a href="../../">Back to the store</a></p>';
     return { ok: false, message: 'not found' };
   }
-  root.innerHTML = renderAppPage(app);
+  root.innerHTML = renderAppPage(app, result.apps);
+  if (typeof document !== 'undefined') document.body.classList.add('app-page');
   mountLightbox(root);
   return { ok: true, app };
 }

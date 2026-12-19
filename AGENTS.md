@@ -154,3 +154,9 @@ Then open `http://localhost:8000/`.
 The admin panel rewrites three regions of `index.html` on every save, between the marker comments
 `apps-meta`, `apps-itemlist` and `apps-static` (`applyHomeSeo` in `js/admin.js`). **Never delete
 those comments.** The `<title>` and canonical URL are never changed (keeps search ranking stable).
+
+## Styling
+Public pages (home, app pages, About, Terms, Privacy, 404) use `css/site.css`. `css/store.css` is only
+used by the admin panel; do not link it from public pages. Every page shares the same header and footer
+markup. The app-page copy of that markup lives in `buildAppPageHtml` in `js/admin.js`, so change both
+together, then regenerate `app/*/index.html` (the admin panel does this on save).
